@@ -554,7 +554,11 @@ const cCount=t=>{const n=D.comments.filter(c=>c.task===t.id).length;return n?`<s
 function card(t){const s=subsOf(t.id);const d=s.filter(x=>x.status==='done').length;
   return `<div class="card ${t.status==='done'?'isdone':''}" draggable="true" data-drag="${t.id}" data-act="openTask" data-id="${t.id}" role="button" tabindex="0"><div class="card-top"><div class="card-t">${esc(t.title)}</div>${taskMenu(t)}</div>${t.status==='done'?'':priTag(t)}${t.rock?`<span class="chip chip-rock sm">${I('star',10)} Rock</span>`:''}<div class="card-m">${av(t.owner)}${due(t)}${s.length?`<span class="subn">${I('sub',12)} ${d}/${s.length}</span>`:''}${cCount(t)}</div></div>`}
 // A section's name is a box you click to rename (a project's own sections only; "No Section" and statuses stay fixed).
-const secName=(G,k)=>{const n=G.name(k);return G.own&&k?`<input class="secname" value="${esc(n)}" size="${Math.max(3,n.length)}" maxlength="60" data-change="secName" data-k="${esc(k)}" aria-label="Rename section ${esc(n)}" title="Click to rename"><span class="secpen" aria-hidden="true">${I('pencil',12)}</span>`:esc(n)};
+const secName=(G,k)=>{const n=G.name(k);return G.own&&k?`<input class="secname" value="${esc(n)}" size="${Math.max(3,n.length)}" maxlength="60" data-change="secName" data-k="${esc(k)}" aria-label="Rename section ${esc(n)}" title="Click to rename"><span class="secpen" aria-hidden="true">${I('pencil',12)}</span>${secDel(k,n)}`:esc(n)};
+// Remove a section from its header. Its tasks stay in the project, under "No <column>".
+const secDel=(k,n)=>S.confirmDel==='sec:'+k?`<span class="secdel-q">Remove “${esc(n)}”? Its tasks stay.<button class="btn btn-sm btn-danger" data-act="secDel" data-k="${esc(k)}">Remove</button><button class="link" data-act="cancelDel">Keep</button></span>`:`<button class="iconbtn xs secx" data-act="askSecDel" data-k="${esc(k)}" aria-label="Remove section ${esc(n)}" title="Remove section">${I('x',14)}</button>`;
+// Tasks lose any option of column `fid` that is no longer in `keep`.
+const dropOpts=(p,fid,keep)=>D.tasks.forEach(t=>{const v=t.extra?.[fid];if(t.project===p.id&&v!=null&&!keep.has(v)){const x={...t.extra};delete x[fid];t.extra=Object.keys(x).length?x:null}});
 // Grouped by a project's own dropdown, "Add section" opens that column with a new empty option to name.
 const secAdd=cls=>`<div class="${cls}"><button class="addcard" data-act="secAdd">${I('plus',14)} Add section</button></div>`;
 // The board's columns are the same groups as the list: status, or the project's own sections.
@@ -815,7 +819,7 @@ const MODALS={
       let opts=null;if(d.type==='select'){opts=d.opts.map(o=>({...o,name:o.name.trim()})).filter(o=>o.name);if(!opts.length){toast('Add at least one option');return}}
       const f={id:d.id||uid('f'),name,type:d.type,...(opts?{opts}:{})};const fs=fieldsOf(p);p.fields=d.id?fs.map(x=>x.id===d.id?f:x):[...fs,f];if(d.sec)S.pgroup='f:'+f.id;
       // An option that was removed is cleared from the tasks that had it.
-      if(opts){const keep=new Set(opts.map(o=>o.id));D.tasks.forEach(t=>{const v=t.extra?.[f.id];if(t.project===p.id&&v!=null&&!keep.has(v)){const x={...t.extra};delete x[f.id];t.extra=Object.keys(x).length?x:null}})}
+      if(opts)dropOpts(p,f.id,new Set(opts.map(o=>o.id)));
       S.modal=null;S.fdraft=null;render();toast(d.id?'Column saved':`“${name}” added. Click a cell to fill it in.`)}},
   editProject:{title:'Edit project',submit:'Save',body:()=>{const p=proj(S.projectId);const open=projStats(p).open.length;const who=D.people.filter(x=>(x.active||x.id===p.owner)&&canSeeP(p,x.id)).sort((a,b)=>a.name.localeCompare(b.name));return fld('Name',`<input class="fin" name="name" required value="${esc(p.name)}">`)+fld('Owner',`<select class="fin" name="owner">${who.map(x=>`<option value="${x.id}" ${x.id===p.owner?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`)+(isPrivate(p)?'<p class="im">Only people on this project can own it. Add someone with Share first.</p>':'')+fld('Due date (optional)',`<input class="fin" type="date" name="due" value="${esc(p.due||'')}">`)+fld('What it’s for',`<textarea class="fin" name="desc" rows="3">${esc(p.desc)}</textarea>`)+(p.archived||!canManage(p)?'':`<div class="mdanger">${open?`<span>${open} task${open===1?' is':'s are'} still open.</span>`:'<span>Every task is done.</span>'}<button type="button" class="link danger" data-act="archiveProject">Archive this project</button></div>`)},
     save:f=>{const p=proj(S.projectId);p.name=f.get('name').trim();p.owner=f.get('owner');p.due=f.get('due')||null;p.desc=f.get('desc').trim();S.modal=null;render();toast('Saved')}},
@@ -955,6 +959,10 @@ const ACT={
   quickTask:()=>{const w=S.who||ME;const t=newTask({owner:w==='none'?null:w});renderMain();openDrawer('task',t.id,true)},
   askDel:a=>{S.confirmDel=a.dataset.id;renderDrawer()},
   cancelDel:()=>{S.confirmDel=null;renderDrawer();renderMain()},
+  askSecDel:a=>{S.confirmDel='sec:'+a.dataset.k;renderMain()},
+  secDel:a=>{const p=proj(S.projectId),fid=S.pgroup.slice(2),k=a.dataset.k;
+    p.fields=fieldsOf(p).map(f=>f.id!==fid?f:{...f,opts:(f.opts||[]).filter(o=>o.id!==k)});
+    dropOpts(p,fid,new Set(fieldsOf(p).find(f=>f.id===fid)?.opts.map(o=>o.id)));S.confirmDel=null;render();toast('Section removed. Its tasks stay in the project')},
   delTask:a=>{const id=a.dataset.id;const t=task(id);dropComments([id,...subsOf(id).map(x=>x.id)]);D.tasks=D.tasks.filter(x=>x.id!==id&&x.parent!==id);if(S.drawer?.id===id)S.drawer=t.parent?{kind:'task',id:t.parent}:null;if(S.drawer?.kind==='task'&&!task(S.drawer.id))S.drawer=null;S.confirmDel=null;S.modal=null;S.menu=S.menuDel=null;toast('Task deleted');render()},
   navSec:a=>{const k=a.dataset.k;NAVSHUT[k]=!NAVSHUT[k];try{localStorage.setItem('hq-nav-shut',JSON.stringify(NAVSHUT))}catch{}renderMain()},
   newLink:()=>{S.modal='link';S.marg=null;renderModal()},
