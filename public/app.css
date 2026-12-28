@@ -753,6 +753,11 @@ section.drop-in>.lg-h{box-shadow:0 2px 0 var(--ink)}
 .secname:focus{outline:none;border-bottom-color:var(--ink);background:#fff}
 .secpen{color:var(--muted);opacity:0;transition:opacity .15s;display:inline-flex;align-self:center}
 .lg-h:hover .secpen,.col-h:hover .secpen{opacity:1}
+.secx{opacity:0;transition:opacity .15s;align-self:center}
+.lg-h:hover .secx,.col-h:hover .secx,.secx:focus-visible{opacity:1}
+@media (hover:none){.secx{opacity:1}}
+.secdel-q{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;align-self:center;font:400 13px/1.3 var(--f-body);letter-spacing:0;text-transform:none}
+@media (max-width:860px){.lg-h{width:auto;flex-wrap:wrap}.secdel-q{flex:1 1 100%}}
 .secname:focus+.secpen{opacity:0}
 /* The archive line under a project's tasks (tasks finished more than 30 days ago load on request). */
 .arch-bar{margin:18px 0 8px;color:var(--muted);font-size:14px;display:flex;align-items:center;gap:6px}

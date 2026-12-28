@@ -224,6 +224,21 @@ try {
   await shot('desktop-board-sections', 1440, 900);
   await js(`S.tab='list';renderMain();return 1`);
   await shot('desktop-project-sections', 1440, 900);
+  // Remove a section from its header: the x asks first, Remove drops the option, its tasks stay.
+  const secHdr = `const f=fieldsOf(proj(S.projectId)).find(x=>x.name==='Section');const k=f.opts[2].id;const h=document.querySelector('section[data-sec="'+k+'"] .lg-h');h.scrollIntoView({block:'center'});`;
+  const hover = async () => { const r = await js(secHdr + `const b=h.querySelector('.secx')||h.querySelector('.secdel-q');const r=b.getBoundingClientRect();return JSON.stringify([r.x+r.width/2,r.y+r.height/2])`); const [x, y] = JSON.parse(r); await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); };
+  await step('sections: the x on a header asks before removing', () => js(secHdr + `const x=h.querySelector('.secx');if(!x||x.dataset.act!=='askSecDel'||!x.getAttribute('aria-label').startsWith('Remove section'))throw new Error('no x on the section header');x.click();const q=document.querySelector('section[data-sec="'+k+'"] .secdel-q');if(!q||!q.textContent.includes('Its tasks stay'))throw new Error('no confirm');if(!q.querySelector('[data-act="secDel"]')||!q.querySelector('[data-act="cancelDel"]'))throw new Error('confirm lacks Remove or Keep');q.querySelector('[data-act="cancelDel"]').click();if(!document.querySelector('section[data-sec="'+k+'"] .secx')||document.querySelector('.secdel-q'))throw new Error('Keep did not close the confirm');return 'ok'`));
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await hover(); await shot('desktop-section-x', 1440, 900);
+  await shot('phone-section-x', 390, 844, true);
+  await js(secHdr + `h.querySelector('.secx').click();return 1`);
+  await shot('phone-section-remove-confirm', 390, 844, true);
+  await shot('desktop-section-remove-confirm', 1440, 900);
+  await step('sections: Remove drops the section, its tasks stay in the project', () => js(secHdr + `const before=D.tasks.filter(t=>t.project===S.projectId&&t.extra?.[f.id]===k).length;if(!before)throw new Error('no task in the section');const total=D.tasks.filter(t=>t.project===S.projectId).length;h.querySelector('.secdel-q [data-act="secDel"]').click();
+    if(document.querySelector('section[data-sec="'+k+'"]'))throw new Error('section header still there');if(fieldsOf(proj(S.projectId)).find(x=>x.id===f.id).opts.some(o=>o.id===k))throw new Error('option not removed');
+    if(D.tasks.filter(t=>t.project===S.projectId).length!==total||!D.tasks.find(x=>x.title==='Parked item'))throw new Error('tasks went missing');if(D.tasks.some(t=>t.project===S.projectId&&t.extra?.[f.id]===k))throw new Error('tasks still carry the removed option');
+    if(!document.querySelector('.lrow[data-row="'+D.tasks.find(x=>x.title==='Parked item').id+'"]'))throw new Error('task not shown under No Section');${settle}return before+' task(s) kept'`));
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await step('sections: back to status', () => js(`S.pgroup='status';renderMain();return 'ok'`));
   await step('sections from nothing: Add section on a project without them sets them up', () => js(`const prev=S.projectId;const p=D.projects.find(x=>!x.archived&&!fieldsOf(x).some(f=>/^sections?$/i.test(f.name)));if(!p)throw new Error('no project without sections');
     S.projectId=p.id;S.tab='list';S.pgroup='status';go('project');const b=document.querySelector('[data-act="secAdd"]');if(!b)throw new Error('no Add section on a status list');b.click();
